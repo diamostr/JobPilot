@@ -1,257 +1,117 @@
-<div align="center">
+# JobPilot
 
-<img src="docs/banner.svg" alt="JobPilot: ИИ-пилот для поиска работы" width="100%"/>
+<img src="docs/banner.svg" alt="JobPilot desktop job-search assistant" width="100%"/>
 
-<br/>
+JobPilot is a desktop app for managing a job search. Import your résumé once, find openings that match your preferences, tailor an application, and keep track of replies and interviews. The app runs on Windows and macOS and does not require a JobPilot account.
 
-**Ты рассказываешь, кем хочешь быть. JobPilot делает остальное: собирает резюме, находит вакансии, пишет письма и тренирует тебя к собеседованию.**
+**Distribution:** This repository contains source code, not ready-to-install releases. [Build it locally](#build-and-run) to try it. The illustrations below show the Russian interface.
 
-<br/>
+<img src="docs/flow.svg" alt="Workflow from résumé import to interview preparation" width="100%"/>
 
-![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0b0d17?style=for-the-badge&labelColor=0b0d17&color=663af3)
-![macOS](https://img.shields.io/badge/macOS-Apple%20Silicon%20%7C%20Intel-0b0d17?style=for-the-badge&labelColor=0b0d17&color=663af3)
-![Electron](https://img.shields.io/badge/Electron-45-0b0d17?style=for-the-badge&labelColor=0b0d17&color=98c0ef)
-![Private](https://img.shields.io/badge/repo-private-0b0d17?style=for-the-badge&labelColor=0b0d17&color=98c0ef)
+## From a résumé to an interview
 
-</div>
+| Task | What you can do |
+| --- | --- |
+| Build a master résumé | Import a Word document or paste text. Keep contact details, work history, skills, and education in one editable profile. |
+| Tailor your résumé | Draft a version for a specific opening. The résumé assistant uses your experience to highlight relevant achievements in STAR format and suggest keywords from the listing. Review the draft for accuracy before sending it. |
+| Explore roles | Compare your skills with role requirements. Get three suggestions with estimated seniority, or choose your own direction. |
+| Find openings | Set preferences for location, remote work, relocation, and salary. The match score measures how closely a listing fits your profile, **not** your chances of getting hired. |
+| Track applications | Draft a cover letter, mark an application as sent, and record its status and interview date. |
+| Practise interviews | Answer questions based on the job description. Review feedback on individual answers; percentage scores are practice feedback, not an employer assessment. |
 
-<br/>
+## Job sources
 
-<p align="center"><code>·  Ш И Ф Р  О Д Н О Й  П Р О Б Л Е М Ы  ·</code></p>
+| Source | How JobPilot uses it |
+| --- | --- |
+| Habr Career | Reads listings without a separate account connection. |
+| Work in Russia | Uses the public API; registration is not required. |
+| Jooble | Requires your own API key. Setup instructions are in the app. |
+| Telegram | Reads public channel previews without a bot. An optional Telegram login supports additional channels and groups you can access. |
+| hh.ru, LinkedIn, SuperJob, and other job boards | Browse in the built-in window and select **Add to JobPilot** on a listing. |
 
-## Поиск работы — это вторая работа. Без зарплаты.
+The local database keeps compact listings for 14 days. Listings from different sites are not merged automatically, so you may see the same opening twice.
 
-Двадцать вкладок. Пять версий одного резюме. Письмо, которое ты переписываешь в сотый раз. Вакансия, на которую ты откликнулся и тут же забыл. Собеседование, к которому ты готовился «на ощупь».
+The source directory includes 277 Telegram channels and about 60 regional job sites, covering Russia and the CIS, Southeast Asia, Europe, remote work, and relocation. Search or filter sources by country, group, or status. You can import a list or enable the sources shown by a filter.
 
-**JobPilot превращает этот хаос в маршрут.** Один раз заполняешь системное резюме, дальше приложение ведёт тебя от «кто я» до «когда выходить на работу». Без таблиц в Excel и без ощущения, что ты тонешь.
+The app periodically checks public Telegram previews (at startup, when the last check was at least 14 days ago). It disables empty or inactive public feeds, including feeds with no posts for over 120 days. A network error does not disable a channel. A source that requires a Telegram account is marked as such. Use **Check** in settings to see which feeds are available.
 
-<br/>
+### Optional Telegram sign-in
 
-<img src="docs/flow.svg" alt="Путь от резюме до оффера" width="100%"/>
+Under **Settings → Telegram channels → Telegram account**, enter your own `api_id` and `api_hash` from [Telegram’s API development tools](https://my.telegram.org/). Sign in using a QR code or your phone number and verification code. Telegram may also require your two-step verification password.
 
-<br/>
+- For forum groups, JobPilot reads job-related topics and skips general chat, résumés, and mentoring discussions.
+- The optional channel-join action is capped at 20 channels per day. It stops if Telegram asks it to wait.
+- The app stores Telegram credentials and session data in `tg.json`, encrypted using the operating system’s secure storage. Use **Sign out of Telegram** to end the session.
+- The Telegram client uses GramJS (the `telegram` package). Its upstream repository is archived; `teleproto` is a possible alternative if compatibility problems arise.
 
-<p align="center"><code>·  Ч Т О  Т Ы  П О Л У Ч А Е Ш Ь  ·</code></p>
+## Application modes
 
-## Шесть вещей, которые меняют игру
+<img src="docs/modes.svg" alt="Assisted applications and optional hh.ru autopilot" width="100%"/>
 
-<table>
-<tr>
-<td width="50%" valign="top">
+**Assisted mode:** Open a listing in the built-in browser. JobPilot can fill text fields, selections, checkboxes, and radio buttons from your profile. It flags missing information, such as work authorization, visa status, or consent, rather than guessing. You review the form and submit it yourself.
 
-### 🧬 Системное резюме
-Загружаешь Word или вставляешь текст — JobPilot раскладывает всё по полям: контакты, о себе, опыт, навыки, образование. Один источник правды, из которого растёт всё остальное.
+The panel detects Russian or English, with a manual language switch. For English forms, it transliterates names and cities when needed. Select a field and use **Ask AI** for an explanation or a suggested answer. The form assistant does not read or fill password or file-upload fields.
 
-</td>
-<td width="50%" valign="top">
+**Autopilot (hh.ru only):** If you explicitly enable it, JobPilot can open listings and submit applications through your signed-in browser session. You set working hours and daily and per-run limits (default: 10). You can stop a run in the app or browser window. It pauses between applications and stops on a CAPTCHA, a sign-in prompt, repeated failures, or a reached limit. It does not bypass these checks or enter login credentials.
 
-### ✍️ Мастер резюме
-Один и тот же опыт под разные вакансии звучит по-разному. Приложение пересобирает резюме под требования компании: **достижения по технике STAR**, цифры, **ключевые слова для ATS-фильтров**. Выдуманных компаний и навыков нет, только твой реальный опыт.
+**Limits:** Job boards restrict automation; using it may trigger checks or account restrictions. The application flow has been tested on local fixture pages, not on the live hh.ru site. If a page does not match the expected layout, JobPilot skips it and marks the opening for manual application. LinkedIn is supported in assisted mode, not autopilot.
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+## Data and AI providers
 
-### 🧭 Подбор профессии
-ИИ сверяет твои навыки с тем, что требуют работодатели, и показывает **три подходящие должности** с честной оценкой грейда. Для Middle нужно 3 года, а у тебя один? Он скажет это прямо. Или выбирай направление сам.
+Your profile and application history are stored on your computer. JobPilot does not run an account service. Local storage does **not** mean all processing is offline: when you select a hosted AI provider, the relevant inputs for that task are sent to that provider. Searching job boards and using Telegram also require network access.
 
-</td>
-<td valign="top">
+- Choose Claude, OpenAI, DeepSeek, a local model, or demo mode without an AI key.
+- Demo mode parses résumés by headings and uses rule-based interview scores; it does not perform model-based analysis.
+- AI and Jooble keys are encrypted using operating-system facilities (Keychain on macOS, DPAPI on Windows) and excluded from exports.
+- You sign in to job boards yourself. Do not share résumés, API keys, Telegram sessions, or applicant or employer data in issues or commits. Use test data instead.
 
-### 🔎 Поиск за один клик
-Указываешь, сколько откликов в день нужно (подскажем, почему 1000 не лучший выбор), жмёшь «Старт» и получаешь топ вакансий под твои условия: удалёнка, город, переезд, зарплата. Источники: **Хабр Карьера, «Работа России», Jooble, Telegram-каналы** и **hh.ru через встроенное окно**.
+## Build and run
 
-</td>
-</tr>
-<tr>
-<td valign="top">
+Install Git and Node.js with npm. From a terminal:
 
-### 🚀 Отклик в один клик
-У каждой вакансии: **«Идеальное резюме»**, **сопроводительное письмо**, **«Найти ещё»** и **«Отправил»**. Всё, на что ты откликался, живёт в разделе «Мои отклики» со статусами и датами собеседований.
-
-</td>
-<td valign="top">
-
-### 🎯 Мастер собеседования
-Читает вакансию, задаёт вопросы, как это сделал бы придирчивый интервьюер, и **оценивает ответы строго и в процентах**. Его задача не погладить по голове, а подготовить. Кнопка «Разбор: где ошибки» показывает, что именно проваливается.
-
-</td>
-</tr>
-</table>
-
-<br/>
-
-<p align="center"><code>·  П О Л У А В Т О М А Т  И Л И  А В Т О П И Л О Т  ·</code></p>
-
-## Ты решаешь, кто за рулём
-
-<img src="docs/modes.svg" alt="Два режима откликов" width="100%"/>
-
-**Полуавтомат.** JobPilot открывает вакансию в своём окне и держит под рукой панель. Работает на hh.ru, LinkedIn и любом другом сайте, отправляешь отклик ты:
-
-- **Язык сайта определяется сам** (по тексту страницы, атрибуту `lang` и домену). На русскоязычном сайте данные идут по-русски, на остальных имя и город латиницей, а тексты ИИ пишет по-английски. Переключатель RU/EN в панели, если определилось неверно.
-- **«Заполнить форму»** читает поля страницы (текст, списки, радио, чекбоксы) и подставляет значения из резюме и условий поиска. Контакты и имя подставляются по правилам, остальное подбирает ИИ. Чего нет в твоих данных (виза, разрешение на работу, согласия), не выдумывается: поле подсвечивается оранжевым и попадает в список вопросов в панели.
-- **«Спросить ИИ»** прямо в окне: поставь курсор в поле, спроси, что это значит и что ответить, и вставь готовый ответ.
-- Пароли и файлы приложение не читает и не заполняет.
-
-**Автопилот.** Для hh.ru. Сам открывает вакансии, «читает» их, печатает письмо с человеческой скоростью и нажимает «Откликнуться». Всё в твоих рамках:
-
-- **Случайный темп.** Паузы между откликами, длинные перерывы, скорость набора: ничего не идёт по метроному.
-- **Лимиты.** Дневной и на запуск, по умолчанию 10.
-- **Рабочие часы.** Ночью спим.
-- **Стоп в любой момент.** Красная кнопка в окне сайта и в приложении.
-- **Автостоп.** Капча, просьба войти, серия неудач, исчерпанный лимит: приложение останавливается и ничего не обходит.
-
-> **Честно про автопилот.** Правила hh.ru и LinkedIn ограничивают автоматические действия, поэтому остаётся риск проверок и ограничений аккаунта. Режим включается отдельным согласием, пароль и коды из SMS приложение не вводит никогда, вход делаешь ты. Автоотклик проверен на тестовых страницах, а не на живом сайте, и если разметка hh.ru отличается, вакансия пропускается и помечается «откликнуться вручную».
-
-<br/>
-
-<p align="center"><code>·  И С Т О Ч Н И К И  ·</code></p>
-
-## Откуда берутся вакансии
-
-| Источник | Как работает |
-|---|---|
-| **Хабр Карьера** | Читается автоматически, подключение не нужно |
-| **Работа России** | Официальный открытый API, без регистрации |
-| **Jooble** | Агрегатор, нужен бесплатный ключ (инструкция в настройках) |
-| **Telegram-каналы** | 277 каналов в стартовой подборке, бот не нужен, приоритет настраивается |
-| **hh.ru, LinkedIn, SuperJob и др.** | Встроенное окно: ищешь сам, на нужной вакансии жмёшь «+ Добавить в JobPilot» |
-
-Вакансии за 14 дней лежат в базе в компактном виде. Дубли с разных площадок **не склеиваются**: лучше лишняя карточка, чем потерянная вакансия.
-
-<br/>
-
-<p align="center"><code>·  Б Е З О П А С Н О С Т Ь  ·</code></p>
-
-## Твои данные остаются твоими
-
-- Всё хранится **локально**, на твоём компьютере. Никаких аккаунтов JobPilot и серверов.
-- Ключи ИИ и Jooble шифруются средствами системы (Keychain на macOS, DPAPI на Windows) и **не попадают в экспорт**.
-- ИИ подключается на выбор: **Claude, OpenAI, DeepSeek**, локальная модель или демо-режим без ключей.
-- Пароли и коды из SMS приложение не запрашивает и не хранит. Входишь ты сам, на сайте.
-
-<br/>
-
-<p align="center"><code>·  У С Т А Н О В К А  ·</code></p>
-
-## Запуск
-
-### Windows
-
-```bash
+```sh
 git clone https://github.com/diamostr/JobPilot.git
-cd JobP
-npm install
-npm run dist:win          # готовое приложение: dist/win-unpacked/JobPilot.exe
-```
-
-### macOS (Apple Silicon и Intel)
-
-```bash
-git clone https://github.com/diamostr/JobPilot.git
-cd JobP
-npm install
-npm run dist:mac          # dist/JobPilot-<версия>-mac-arm64.dmg и ...-mac-x64.dmg
-```
-
-Локальная сборка на Mac даёт `.dmg`. Приложение не подписано сертификатом Apple, поэтому при первом запуске macOS может написать «приложение повреждено» или не открыть его. Лечится одной командой в Терминале:
-
-```bash
-xattr -cr /Applications/JobPilot.app
-codesign --force --deep --sign - /Applications/JobPilot.app
-```
-
-После этого запускай как обычно (если macOS всё ещё ругается: правый клик → «Открыть»).
-
-### Разработка
-
-```bash
+cd JobPilot
 npm install
 npm start
 ```
 
-### Сборка в облаке
+To package the app, run the appropriate command from the same directory:
 
-Автоматическая сборка и публикация релизов не входят в этот исходный снимок. Соберите приложение локально командами выше.
+| Platform | Command | Output |
+| --- | --- | --- |
+| Windows 10 or 11 (x64) | `npm run dist:win` | Packaged files in `dist/`; unpacked executable at `dist/win-unpacked/JobPilot.exe`. |
+| macOS (Apple Silicon or Intel) | `npm run dist:mac` | Disk images and ZIP archives for arm64 and x64 in `dist/`. |
 
-<br/>
+Local macOS builds are not signed with an Apple Developer ID. If macOS blocks an app **you built yourself from reviewed source**, move it to Applications first. To clear the bundle’s extended attributes and apply a local ad hoc signature:
 
-<p align="center"><code>·  П О Д  К А П О Т О М  ·</code></p>
-
-## Устройство
-
-```
-main.js          окно, IPC, хранилище, шифрование ключей
-preload.js       безопасный мост в интерфейс (contextIsolation, sandbox)
-ai.js            ИИ-провайдеры, задачи, демо-генераторы, проверка ответов
-prompts.js       системные промты: Мастер резюме, профессия, интервью, письмо
-cvlib.js         системное резюме, разбор текста, совпадение с вакансией
-professions.js   каталог профессий и требований к грейдам
-sources.js       Хабр Карьера, Работа России, Jooble, Telegram
-sitebrowser.js   встроенное окно сайта: кнопка «Добавить», панель вставки
-autoapply.js     движок автоотклика: темп, лимиты, стопы
-formfill.js      умная форма: язык страницы, транслитерация, правила подстановки
-updater.js       проверка и загрузка обновлений из GitHub Releases
-renderer/        интерфейс (чистый JS, без фреймворков)
+```sh
+xattr -cr /Applications/JobPilot.app
+codesign --force --deep --sign - /Applications/JobPilot.app
 ```
 
-Движок автоотклика покрыт проверкой на реальном Chromium (Electron) с тестовыми страницами: отклик, «уже откликались», вопросы работодателя, капча, рабочие часы, лимит, ручной стоп и панель вставки.
+This is not Apple notarization. Do not use these commands for an unknown download.
 
-<br/>
+### Updates
 
-<p align="center"><code>·  Ч Е С Т Н О  О  Г Р А Н И Ц А Х  ·</code></p>
+There is no public release channel or automated release workflow in this source snapshot. Network updates are disabled; the updater is retained for local tests with simulated responses. No GitHub token is needed. To update, review the new source and rebuild locally. To prepare a version, update `version` in `package.json`, run the tests, and build locally.
 
-## Что стоит знать
+## Code map
 
-- **Процент у вакансии** показывает совпадение твоего профиля с вакансией, а не вероятность, что тебя возьмут.
-- **В демо-режиме** (без ключа ИИ) резюме разбирается по заголовкам, а оценки интервью выставляются по формальным признакам. Настоящий анализ смысла даёт подключённый ИИ.
-- **hh.ru** закрыл API для соискателей и запрещает автоматический сбор поиска, поэтому вакансии с него добавляются через встроенное окно, а автоотклик работает только в окне, где ты вошёл сам.
-- **Telegram-каналы** читаются, только если у канала есть публичный веб-просмотр. Кнопка «Проверить» в настройках покажет, какие работают.
-- **Иконка** пока стандартная от Electron.
+| Path | Responsibility |
+| --- | --- |
+| `main.js` | App windows, IPC, storage, and key encryption |
+| `preload.js` | Sandboxed renderer bridge with context isolation |
+| `ai.js`, `prompts.js` | AI providers, demo responses, validation, and prompts |
+| `cvlib.js`, `professions.js` | Résumé parsing, matching, and role requirements |
+| `sources.js` | Job listings from Habr Career, Work in Russia, Jooble, and Telegram |
+| `sitebrowser.js`, `formfill.js` | Built-in browser, form assistance, language detection, and transliteration |
+| `autoapply.js` | Application runs, limits, and stop conditions |
+| `updater.js` | Local updater tests; network updates are disabled |
+| `renderer/` | Interface built with plain JavaScript |
 
-<br/>
+The Electron/Chromium test fixtures cover submissions, previous applications, employer questions, CAPTCHA stops, working hours, application limits, manual stops, and the browser panel. Run them with `npm run test:autoapply` in a graphical environment. The app currently uses Electron’s default icon.
 
-<div align="center">
+## License
 
-<sub>JobPilot · проект с открытым исходным кодом · © diamostr</sub>
-
-</div>
-
-
-## Обновления
-
-В этой открытой исходной версии автообновление отключено. Обновляйте приложение самостоятельно из проверенного источника; токены GitHub вводить не нужно.
-
-Выпуск новой версии: обновить `version` в `package.json`, проверить тесты и собрать приложение локально.
-
-
-## Источники по странам
-
-В базе 277 Telegram-каналов (топ-менеджмент, продакт и проджект, аналитика, junior, IT по стекам, дизайн, маркетинг, релокация, Сербия, Кипр, Грузия, Казахстан, Армения) и около 60 площадок по регионам: Россия и СНГ, Казахстан, Армения, Грузия, Вьетнам, Таиланд, Европа, удалёнка и релокация. Каналы собраны из публичных подборок и **перепроверяются приложением**: при запуске (раз в 14 дней) оно читает `t.me/s/<канал>`, закрытые, пустые и давно молчащие (больше 120 дней) отключает и запоминает статус. Фильтры по стране, группе и статусу, поиск, «Импорт списком», «Включить показанные».
-
-Что нельзя прочитать: каналы без публичного веб-просмотра. Для них нужен вход под вашим Telegram-аккаунтом (MTProto), это отдельный режим.
-
-## Вход в Telegram (0.8.0)
-
-Закрытые каналы и группы с разделами (форумы) не имеют публичной ленты `t.me/s/…`, поэтому их можно читать только под аккаунтом. «Настройки → Telegram-каналы → Аккаунт Telegram»: один раз укажите `api_id` и `api_hash` (my.telegram.org → API development tools), затем войдите по QR (Telegram на телефоне → Устройства → Подключить устройство) или по номеру и коду (при включённой двухэтапной проверке — ещё облачный пароль). Ключи и сессия лежат в `tg.json` в папке данных приложения, зашифрованные средствами ОС (`safeStorage`). Выход — кнопка «Выйти из Telegram» (сессия также закрывается в самом Telegram).
-
-- Группа с разделами читается по разделам: берутся «Вакансии» и похожие, флуд, чат, резюме и менторство пропускаются.
-- «Вступить в нужные каналы» вступает медленно, не больше 20 в день и с паузами 15–35 с, при просьбе Telegram подождать останавливается.
-- Каналы без публичной ленты до входа получают статус «группа: нужен вход Telegram» и не отключаются. Сбой сети тоже больше не отключает каналы.
-- Библиотека `telegram` (gramjs) архивирована автором, форк `teleproto` совместим: при проблемах перейти на него.
-
-## Обновление в один клик (0.8.1)
-
-Модуль лёгкого обновления сохранён для локальных тестов, однако сетевое обновление в этом снимке отключено до настройки отдельного канала публичных релизов.
-
-## Лицензия
-
-Собственный исходный код JobPilot распространяется по лицензии GNU GPL-3.0-only. См. [LICENSE](LICENSE). Сторонние библиотеки сохраняют собственные лицензии; см. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Не загружайте в issues или коммиты резюме, ключи API, Telegram-сессии, данные работодателей и соискателей. Работайте с тестовыми данными.
-
-### Автообновление в открытой исходной версии
-
-В этом снимке обращение к реальным GitHub Releases отключено: отдельный публичный канал релизов ещё не настроен. Не вводите токен для обновлений. Модуль сохраняет только работу с локальными тестовыми имитациями сетевых ответов.
+JobPilot’s own source code is licensed under the [GNU General Public License v3.0 only](LICENSE) (`GPL-3.0-only`). Third-party dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
