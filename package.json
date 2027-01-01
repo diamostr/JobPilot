@@ -1,0 +1,108 @@
+{
+  "name": "jobpilot",
+  "version": "0.8.3",
+  "description": "JobPilot — ИИ-сервис поиска работы (десктоп-приложение)",
+  "author": "diamostr",
+  "license": "GPL-3.0-only",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64 --publish never -c.win.signAndEditExecutable=false",
+    "dist:win-installer": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac dmg zip --x64 --arm64 --publish never",
+    "dist": "electron-builder",
+    "test:autoapply": "electron tests/autoapply-e2e.js"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.jobpilot.desktop",
+    "productName": "JobPilot",
+    "asar": true,
+    "npmRebuild": false,
+    "electronFuses": {
+      "enableEmbeddedAsarIntegrityValidation": false
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "ai.js",
+      "seed.js",
+      "professions.js",
+      "cvlib.js",
+      "sources.js",
+      "sitebrowser.js",
+      "autoapply.js",
+      "formfill.js",
+      "channels.js",
+      "updater.js",
+      "tg.js",
+      "prompts.js",
+      "renderer/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.productivity",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false
+    },
+    "dmg": {
+      "title": "JobPilot ${version}",
+      "artifactName": "JobPilot-${version}-mac-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "JobPilot-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "JobPilot-Portable-${version}.${ext}"
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/diamostr/JobPilot.git"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "telegram": "^2.26.22"
+  }
+}

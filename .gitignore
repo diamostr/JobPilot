@@ -1,0 +1,25 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+# локальные данные и секреты никогда не коммитим
+*.env
+data/
+jobpilot-data/
+
+# Дополнительные локальные секреты, архивы и профили
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.session
+*.session-journal
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.pfx
+*.p12
+coverage/
