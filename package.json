@@ -27,6 +27,7 @@
     },
     "files": [
       "main.js",
+      "secrets.js",
       "preload.js",
       "ai.js",
       "seed.js",

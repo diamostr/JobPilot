@@ -44,18 +44,30 @@ function profileFor(cv, lang, cond) {
   return {
     fullName, first, last, email: p.email || '', phone: p.phone || '', telegram: p.telegram || '', linkedin: p.linkedin || '',
     github: p.github || '', portfolio: p.portfolio || '', city, headline: en ? '' : String(p.headline || ''),
-    salaryMin: cond && cond.salaryMin ? String(cond.salaryMin) : ''
+    salaryMin: cond && cond.salaryMin ? String(cond.salaryMin) : '', salaryCurrency: (cond && cond.salaryCurrency) || 'RUB'
   };
 }
 
 const T = (f) => (' ' + [f.label, f.name, f.placeholder, f.id, f.autocomplete].filter(Boolean).join(' ').toLowerCase().replace(/ё/g, 'е') + ' ');
 
+// A checkbox/radio expresses a choice, never implied consent. Sensitive fields need the candidate.
+function isSensitive(f) {
+  const t = T(f || {}) + String(f && f.group || '').toLowerCase();
+  return ['checkbox','radio'].includes(f && f.type) || /work\s*(?:auth|permit)|(?:legally|eligible|authorized|authorised|right)\s*(?:to|for)\s*work|visa|sponsor|citizenship|nationality|immigrat|consent|agree|terms|privacy|data protection|background check|criminal|disabil|gender|ethnic|race|veteran|demographic|date of birth|passport|signature|разрешени[ея].*работ|гражданств|виз[ауы]|спонсор|соглас|политик.*данн|персональн.*данн|услови[яе].*использован|судим|инвалид|национальност|паспорт|подпис|дата рождения/.test(t);
+}
+function explicitCurrency(t) {
+  if (/(?:\brub\b|₽|руб)/i.test(t)) return 'RUB';
+  if (/(?:\busd\b|\$|доллар)/i.test(t)) return 'USD';
+  if (/(?:\beur\b|€|евро)/i.test(t)) return 'EUR';
+  return '';
+}
 // Правила: только однозначные поля. Всё остальное оставляем ИИ или вам.
 function ruleFill(fields, prof) {
   const out = [];
   (fields || []).forEach((f) => {
-    if (f.type === 'checkbox' || f.type === 'radio' || f.type === 'select' || f.type === 'file') return;
+    if (f.value || isSensitive(f) || f.type === 'select' || f.type === 'file') return;
     const t = T(f); let v = '';
+    if (/reference|referee|supervisor|employer|company|organisation|organization|emergency contact|контакт.*рекоменд|работодател|компани|организац|руководител/.test(t)) return;
     if (f.type === 'email' || /e-?mail|эл\.? ?почт|почта/.test(t)) v = prof.email;
     else if (f.type === 'tel' || /phone|mobile|телефон|моб\.?/.test(t)) v = prof.phone;
     else if (/linkedin/.test(t)) v = prof.linkedin;
@@ -67,7 +79,7 @@ function ruleFill(fields, prof) {
     else if (/(^|[^a-z])name([^a-z]|$)/.test(t) && f.type === 'text' && !/company|компан|user|login|file/.test(t) && !prof.__skipBareName) v = prof.fullName;
     else if (/portfolio|website|personal site|портфолио|личный сайт/.test(t)) v = prof.portfolio;
     else if (/(^|[^a-z])city([^a-z]|$)|город/.test(t) && !/relocat|переезд/.test(t)) v = prof.city;
-    else if (/salary|compensation|зарплат|доход|expected pay/.test(t)) v = prof.salaryMin;
+    else if (/salary|compensation|зарплат|доход|expected pay/.test(t)) { if (explicitCurrency(t) === prof.salaryCurrency && /month|месяц|мес\./.test(t) && !/year|annual|год|hour|час|gross|net|after tax|before tax|до налог|после налог/.test(t)) v = prof.salaryMin; }
     if (v && String(v).trim()) out.push({ i: f.i, value: String(v), src: 'rule' });
   });
   return out;
@@ -97,6 +109,6 @@ function sanitizeFields(raw) {
   }).filter(Boolean);
 }
 
-const api = { translit, hasCyr, detectLang, splitName, profileFor, ruleFill, merge, sanitizeFields };
+const api = { translit, hasCyr, detectLang, splitName, profileFor, ruleFill, merge, sanitizeFields, isSensitive };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else window.JPFormfill = api;

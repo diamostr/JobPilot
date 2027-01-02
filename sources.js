@@ -53,7 +53,7 @@ async function searchTrudvsem(fetchFn, queries, days) {
       out.push({
         title: v['job-name'] || '', company: (v.company && v.company.name) || '', url: v['vac_url'] || '', source: 'Работа России',
         postedAt: t ? new Date(t).toISOString() : null, city: (v.region && v.region.name) || '', format,
-        salaryFrom: from, salaryTo: to, salaryText: from || to ? [from && 'от ' + from, to && 'до ' + to, 'руб.'].filter(Boolean).join(' ') : '',
+        salaryFrom: from, salaryTo: to, salaryCurrency: 'RUB', salaryPeriod: 'month', salaryText: from || to ? [from && 'от ' + from, to && 'до ' + to, 'руб.'].filter(Boolean).join(' ') : '',
         snippet: cutText(htmlToText(v.duty || ''), 500), skills: []
       });
     });
@@ -108,7 +108,7 @@ async function searchHabr(fetchFn, queries, days, opts) {
       out.push({
         title: it.title, company: it.company && (it.company.title || it.company.name) || '', url: 'https://career.habr.com' + (it.href || ('/vacancies/' + it.id)),
         source: 'Хабр Карьера', postedAt: posted, city: typeof loc === 'string' ? loc : '', format: it.remoteWork ? 'remote' : null,
-        salaryFrom: sal.from || null, salaryTo: sal.to || null, salaryText: sal.formatted || (sal.from || sal.to ? [sal.from && 'от ' + sal.from, sal.to && 'до ' + sal.to].filter(Boolean).join(' ') : ''),
+        salaryFrom: sal.from || null, salaryTo: sal.to || null, salaryCurrency: cv.currency(sal.currency || sal.formatted), salaryPeriod: sal.period || '', salaryText: sal.formatted || (sal.from || sal.to ? [sal.from && 'от ' + sal.from, sal.to && 'до ' + sal.to].filter(Boolean).join(' ') : ''),
         snippet: cutText([it.qualification && (it.qualification.title || it.qualification), it.employment && (it.employment.title || it.employment), skills.join(', ')].filter(Boolean).join(' · '), 500), skills
       });
     });
@@ -117,7 +117,7 @@ async function searchHabr(fetchFn, queries, days, opts) {
 }
 
 // ---------- Telegram (публичные каналы) ----------
-const SAL_RE = /(?:от\s*)?(\d{2,3}(?:[\s ]?\d{3})+|\d{2,3}\s?[кkК])\s*(?:[-–—]|до)?\s*(\d{2,3}(?:[\s ]?\d{3})+|\d{2,3}\s?[кkК])?\s*(₽|руб|р\.|rub|\$|usd|€|eur)/i;
+const SAL_RE = /(?:от\s*)?(\d{1,3}(?:[\s ]?\d{3})+|\d{1,3}\s?[кkК]|\d{1,7})\s*(?:[-–—]|до)?\s*(\d{1,3}(?:[\s ]?\d{3})+|\d{1,3}\s?[кkК]|\d{1,7})?\s*(₽|руб|р\.|rub|\$|usd|€|eur)/i;
 function numFrom(s) { if (!s) return null; const t = String(s).replace(/[\s ]/g, ''); if (/[кkК]$/.test(t)) return parseInt(t, 10) * 1000; return parseInt(t, 10) || null; }
 
 function parseTelegramHtml(html, channel) {
@@ -146,7 +146,7 @@ function tgToVacancy(p, channel) {
   return {
     title, company: comp ? comp[1].trim() : '', url: 'https://t.me/' + p.post, applyUrl: p.links[0] || '',
     source: 'Telegram @' + channel, postedAt: p.postedAt, city: cityM ? cityM[1].trim() : '', format: cv.detectFormat(p.text),
-    salaryFrom: salFrom, salaryTo: salTo, salaryText: sal ? sal[0].trim() : '', snippet: cutText(p.text, 500), skills: []
+    salaryFrom: salFrom, salaryTo: salTo, salaryCurrency: sal ? cv.currency(sal[3]) : '', salaryPeriod: /в месяц|per month|monthly/i.test(p.text) ? 'month' : '', salaryText: sal ? sal[0].trim() : '', snippet: cutText(p.text, 500), skills: []
   };
 }
 

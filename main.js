@@ -7,6 +7,7 @@ const fs = require('fs');
 const zlib = require('zlib');
 
 const { runAI, testAI } = require('./ai');
+const CV = require('./cvlib');
 const siteBrowser = require('./sitebrowser');
 const { buildSeed, buildEmpty, normalize } = require('./seed');
 const { searchAll, checkChannel } = require('./sources');
@@ -24,41 +25,9 @@ const dataFile = () => path.join(app.getPath('userData'), 'jobpilot-data.json');
 const backupFile = () => dataFile() + '.bak';
 
 // ---- API-ключ шифруется средствами ОС (DPAPI на Windows, Keychain на macOS) ----
-function encryptKey(data) {
-  const out = JSON.parse(JSON.stringify(data));
-  const ai = out.settings && out.settings.ai;
-  if (ai && safeStorage.isEncryptionAvailable()) {
-    if (ai.apiKey) { ai.apiKeyEnc = safeStorage.encryptString(ai.apiKey).toString('base64'); delete ai.apiKey; }
-    if (ai.keys && Object.values(ai.keys).some(Boolean)) {
-      ai.keysEnc = safeStorage.encryptString(JSON.stringify(ai.keys)).toString('base64');
-      delete ai.keys;
-    }
-  }
-  const src = out.settings && out.settings.sources;
-  if (src && src.joobleKey && safeStorage.isEncryptionAvailable()) { src.joobleKeyEnc = safeStorage.encryptString(src.joobleKey).toString('base64'); delete src.joobleKey; }
-  const up = out.settings && out.settings.update;
-  if (up && up.token && safeStorage.isEncryptionAvailable()) { up.tokenEnc = safeStorage.encryptString(up.token).toString('base64'); delete up.token; }
-  return out;
-}
-function decryptKey(data) {
-  const ai = data.settings && data.settings.ai;
-  if (ai && ai.apiKeyEnc) {
-    try { ai.apiKey = safeStorage.decryptString(Buffer.from(ai.apiKeyEnc, 'base64')); } catch (e) { ai.apiKey = ''; }
-    delete ai.apiKeyEnc;
-  }
-  if (ai && ai.keysEnc) {
-    try { ai.keys = JSON.parse(safeStorage.decryptString(Buffer.from(ai.keysEnc, 'base64'))); } catch (e) { ai.keys = {}; }
-    delete ai.keysEnc;
-  }
-  const upd = data.settings && data.settings.update;
-  if (upd && upd.tokenEnc) { try { upd.token = safeStorage.decryptString(Buffer.from(upd.tokenEnc, 'base64')); } catch (e) { upd.token = ''; } delete upd.tokenEnc; }
-  const src = data.settings && data.settings.sources;
-  if (src && src.joobleKeyEnc) {
-    try { src.joobleKey = safeStorage.decryptString(Buffer.from(src.joobleKeyEnc, 'base64')); } catch (e) { src.joobleKey = ''; }
-    delete src.joobleKeyEnc;
-  }
-  return data;
-}
+const { encryptKey: sealKeys, decryptKey: openKeys } = require('./secrets');
+const encryptKey = data => sealKeys(data, safeStorage);
+const decryptKey = data => openKeys(data, safeStorage);
 
 function readJson(fp) {
   return JSON.parse(fs.readFileSync(fp, 'utf8'));
@@ -98,8 +67,15 @@ function saveStore(data) {
     const json = JSON.stringify(encryptKey(clean), null, 2);
     const fp = dataFile();
     const tmp = fp + '.tmp';
-    fs.writeFileSync(tmp, json, 'utf8');
-    if (fs.existsSync(fp)) { try { fs.copyFileSync(fp, backupFile()); } catch (_) { /* ignore */ } }
+    fs.writeFileSync(tmp, json, {encoding:'utf8', mode:0o600});
+    if (fs.existsSync(fp)) {
+      // Never perpetuate an old unencrypted key in the backup.
+      try {
+        const prior = JSON.stringify(encryptKey(readJson(fp)), null, 2);
+        fs.writeFileSync(backupFile() + '.tmp', prior, { encoding: 'utf8', mode: 0o600 });
+        fs.renameSync(backupFile() + '.tmp', backupFile());
+      } catch (_) { /* old file remains until atomic rename; keep previous backup */ }
+    }
     fs.renameSync(tmp, fp);
     return { ok: true };
   } catch (e) {
@@ -199,9 +175,16 @@ function registerIpc() {
     if (!fp) return { canceled: true };
     try {
       const data = normalize(readJson(fp));
-      // ключ из чужого файла не переносим — он мог быть зашифрован на другом компьютере
-      if (data.settings && data.settings.ai) { delete data.settings.ai.apiKeyEnc; delete data.settings.ai.keysEnc; }
-      if (data.settings && data.settings.sources) { delete data.settings.sources.joobleKeyEnc; delete data.settings.sources.joobleKey; }
+      // Import does not supply credentials. Preserve this installation's existing keys/ciphertext.
+      const current = loadStore();
+      for (const [group, fields] of [['ai',['apiKey','keys','provider','model']], ['sources',['joobleKey']], ['update',['token']]]) {
+        for (const field of fields) {
+          delete data.settings[group][field]; delete data.settings[group][field + 'Enc'];
+          const old = current.settings[group];
+          if (Object.hasOwn(old, field)) data.settings[group][field] = old[field];
+          if (Object.hasOwn(old, field+'Enc')) data.settings[group][field+'Enc'] = old[field+'Enc'];
+        }
+      }
       const r = saveStore(data);
       if (!r.ok) return { ok: false, error: r.error };
       return { ok: true, data: decryptKey(data) };
@@ -290,6 +273,12 @@ function registerIpc() {
   ipcMain.handle('auto:start', async (e, p) => {
     if (siteBrowser.isAutoRunning()) return { ok: false, error: 'Автоотклик уже идёт' };
     const items = Array.isArray(p && p.items) ? p.items.slice(0, 50).filter((x) => x && /^https:\/\/([a-z0-9-]+\.)?hh\.ru\//i.test(String(x.url || ''))).map((x) => ({ id: String(x.id), url: String(x.url), letter: String(x.letter || '').slice(0, 4000) })) : [];
+    const stored = loadStore();
+    if (!items.length || items.some(x => {
+      const vacancy = stored.vacancies.find(v => v.id === x.id && (v.applyUrl || v.url) === x.url && !v.status);
+      if (!vacancy) return true;
+      return !CV.canAutoApply(vacancy, stored.cv, stored.profile.professionIds, stored.conditions);
+    })) return {ok:false,error:'Отклик требует подтверждённых обязательных требований. Используйте ручной помощник.'};
     const send = (evt) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('auto:event', evt); };
     siteBrowser.runAuto({ items, settings: (p && p.settings) || {}, sentToday: Number(p && p.sentToday) || 0 }, send).then((r) => send({ type: 'end', ...r })).catch((err) => send({ type: 'end', reason: String(err && err.message || err) }));
     return { ok: true };

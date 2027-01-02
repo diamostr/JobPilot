@@ -400,12 +400,35 @@ function postProcess(task, result, input, store) {
     return { cv: parsed, notes: arr(result.notes), _source: 'ai' };
   }
   if (task === 'resume.tailor') {
-    const exp = arr(result.experience).map((e) => {
-      const src = cv.experience.find((j) => j.company && e.company && (j.company.toLowerCase().includes(String(e.company).toLowerCase()) || String(e.company).toLowerCase().includes(j.company.toLowerCase())));
-      if (!src) return null; // выдуманное место работы отбрасываем
-      return { company: src.company, role: src.role, period: src.period, bullets: arr(e.bullets).map(String).filter(Boolean) };
-    }).filter(Boolean);
-    return Object.assign({}, result, { experience: exp, skills: arr(result.skills).map(String), keywords: arr(result.keywords).map(String), matched: arr(result.matched).map(String), gaps: arr(result.gaps).map(String), functions: arr(result.functions).map(String), _source: 'ai' });
+    // An LLM is not a source of applicant facts. Only rank exact, applicant-owned facts.
+    // Rewording and unsupported claims must be edited/approved by the user separately.
+    const fallback = demo['resume.tailor'](input, store);
+    const canon = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const takeVerified = (proposed, originals) => {
+      const lookup = new Map(originals.filter(Boolean).map(x => [canon(x), x]));
+      return uniq(arr(proposed).map(x => lookup.get(canon(x))).filter(Boolean));
+    };
+    const used = new Set();
+    const exp = [];
+    for (const e of arr(result.experience)) {
+      if (!e || typeof e !== 'object') continue;
+      const j = cv.experience.find((j, i) => !used.has(i) && canon(j.company) === canon(e.company) && canon(j.role) === canon(e.role) && canon(j.period) === canon(e.period));
+      if (!j) continue;
+      const i = cv.experience.indexOf(j); used.add(i);
+      const source = fallback.experience[i];
+      const evidence = source.bullets.concat(j.description || '', j.achievements.map(a => a.text));
+      const bullets = takeVerified(e.bullets, evidence);
+      exp.push({ company: j.company, role: j.role, period: j.period, bullets: bullets.length ? bullets : source.bullets });
+    }
+    fallback.experience.forEach((e, i) => { if (!used.has(i)) exp.push(e); });
+    const all = CV.allSkills(cv);
+    const skills = uniq(takeVerified(result.skills, all).concat(all));
+    const keywords = uniq(takeVerified(result.keywords, all.concat(cv.keywords)).concat(cv.keywords));
+    return Object.assign({}, fallback, {
+      experience: exp, skills, keywords, functions: arr(result.functions).map(String),
+      matched: takeVerified(result.matched, all.concat(cv.keywords)), gaps: fallback.gaps,
+      _source: 'ai', _warning: 'Подобраны только подтверждённые формулировки из системного резюме. Новые факты и переписывание без подтверждения исключены; при необходимости отредактируйте в редакторе.'
+    });
   }
   if (task === 'interview.questions') {
     return { questions: result.questions.filter((q) => q && q.q).map((q) => ({ id: CV.uid('q'), type: String(q.type || ''), q: String(q.q), checks: String(q.checks || '') })), _source: 'ai' };
@@ -416,25 +439,21 @@ function postProcess(task, result, input, store) {
     return { items, overall: { percent, summary: String(result.overall && result.overall.summary || '') }, _source: 'ai' };
   }
   if (task === 'form.fill') {
-    const fields = FF.sanitizeFields(input.fields); const byI = new Map(fields.map((f) => [f.i, f]));
+    const fields = FF.sanitizeFields(input.fields);
     const lang = input.lang === 'ru' ? 'ru' : 'en';
-    const ai = arr(result.answers).map((a) => {
-      const f = a && byI.get(a.i); if (!f || f.type === 'file') return null;
-      let v = a.value;
-      if (v === '' || v === undefined) v = null;
-      if (v !== null) {
-        if (f.type === 'checkbox') v = v === true || /^(true|yes|да)$/i.test(String(v));
-        else if (f.type === 'select' || f.type === 'radio') { const m = f.options.find((o) => o.toLowerCase() === String(v).toLowerCase().trim()) || f.options.find((o) => o.toLowerCase().includes(String(v).toLowerCase().trim())); v = m || null; }
-        else v = String(v).slice(0, 4000);
-      }
-      return { i: f.i, value: v, note: a.note };
-    }).filter(Boolean);
-    const answers = FF.merge(FF.ruleFill(fields, FF.profileFor(cv, lang, store && store.conditions)), ai).filter((a) => !byI.get(a.i).value);
-    const have = new Set(answers.filter((a) => a.value !== null && a.value !== undefined && a.value !== '').map((a) => a.i));
-    const ask = arr(result.ask).filter((q) => q && byI.has(q.i) && !have.has(q.i)).map((q) => ({ i: q.i, question: String(q.question || byI.get(q.i).label).slice(0, 300) }));
-    return { answers, ask, _source: 'ai' };
+    // Only deterministic, known facts may be entered automatically.
+    // AI answers are never evidence for authorization, consent or other unknowns.
+    const answers = FF.ruleFill(fields, FF.profileFor(cv, lang, store && store.conditions));
+    const have = new Set(answers.map(a => a.i));
+    const ask = fields.filter(f => !have.has(f.i) && !f.value && f.type !== 'file')
+      .map(f => ({ i: f.i, question: 'Заполните вручную: ' + (f.label || f.group || f.name || 'поле без названия') }));
+    return { answers, ask, _source: 'rule', _warning: 'Автоматически заполнены только подтверждённые поля. Остальные требуют вашей проверки.' };
   }
-  if (task === 'form.ask') return { explain: String(result.explain || ''), answer: String(result.answer || ''), need: String(result.need || ''), _source: 'ai' };
+  if (task === 'form.ask') {
+    const f = input.field || {};
+    const answer = FF.isSensitive(f) ? '' : String(result.answer || '');
+    return { explain: String(result.explain || ''), answer, need: FF.isSensitive(f) ? 'Нужен ваш личный подтверждённый ответ.' : String(result.need || ''), _source: 'ai' };
+  }
   if (task === 'profession.assess') {
     const top = result.top.filter((t) => t && t.name).map((t) => {
       const cat = core.getProfession(t.id);
@@ -458,6 +477,8 @@ async function runAI(payload, store) {
   const settings = (store.settings && store.settings.ai) || {};
   const provider = settings.provider || 'demo';
   if (!demo[task]) throw new Error('неизвестная задача ' + task);
+  if (task === 'form.fill') return postProcess(task, {}, input, store);
+  if (task === 'form.ask' && FF.isSensitive(input.field || {})) return { explain: 'Это поле требует личного подтверждённого ответа.', answer: '', need: 'Заполните вручную.', _source: 'rule' };
   if (provider === 'demo') return withDemo(task, input, store);
 
   try {

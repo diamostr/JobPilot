@@ -288,11 +288,11 @@ window.JP = (function () {
     input.addEventListener('blur', () => setTimeout(() => { dd.style.display = 'none'; }, 200));
     bar.appendChild(search);
 
-    const bell = el('button', { class: 'icon-btn', html: icon('bell') });
+    const bell = el('button', { class: 'icon-btn', 'aria-label': 'Уведомления', html: icon('bell') });
     bell.onclick = () => toast('Новых уведомлений нет');
     bar.appendChild(bell);
 
-    const themeBtn = el('button', { class: 'icon-btn', html: icon('moon') });
+    const themeBtn = el('button', { class: 'icon-btn', 'aria-label': 'Переключить цветовую тему', html: icon('moon') });
     themeBtn.onclick = () => {
       const cur = document.documentElement.getAttribute('data-theme');
       state.settings.appearance = state.settings.appearance || {};

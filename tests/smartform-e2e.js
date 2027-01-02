@@ -45,9 +45,9 @@ app.whenReady().then(async () => {
   ok(calls.length === 1 && calls[0].task === 'form.fill' && calls[0].input.lang === 'en', 'ИИ вызван с lang=en');
   ok(await ev("document.getElementById('fn').value") === 'Ivan', 'имя латиницей: ' + await ev("document.getElementById('fn').value"));
   ok(await ev("document.getElementById('em').value") === 'candidate@example.com', 'почта');
-  ok(await ev("document.getElementById('c2').checked") === true && await ev("document.getElementById('c1').checked") === false, 'чекбоксы по смыслу');
-  ok(await ev("document.getElementById('co').value") === 'Armenia', 'select');
-  ok(await ev("document.getElementById('why').value") === 'I build products with AI.', 'textarea');
+  ok(await ev("document.getElementById('c2').checked") === false && await ev("document.getElementById('c1').checked") === false, 'согласие и разрешение на работу только вручную');
+  ok(await ev("document.getElementById('co').value") === 'Choose', 'неизвестный select не заполнен');
+  ok(await ev("document.getElementById('why').value") === '', 'неподтверждённый textarea не заполнен');
   ok(/Не знаю/.test(await ev("document.querySelector('#jp-panel').innerText")), 'неизвестное поле вынесено в список вопросов');
   // вопрос ИИ
   await ev("(() => { const i = [...document.querySelectorAll('#jp-panel input')].find(x=>/Спросить ИИ/.test(x.placeholder)); i.value='what to write?'; [...document.querySelectorAll('#jp-panel button')].find(b=>b.textContent==='Спросить').click(); })()");

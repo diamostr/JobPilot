@@ -21,10 +21,10 @@
 
   // ---------- сбор ----------
   function toVacancy(it) {
-    const key = it.url || (it.title + '|' + it.company + '|' + it.source);
+    const key = CV.vacancyUrl(it.url) || it.url || (it.title + '|' + it.company + '|' + it.source);
     return {
       id: 'v-' + CV.hashStr(key), title: it.title || 'Без названия', company: it.company || '', url: it.url || '', applyUrl: it.applyUrl || '', source: it.source || '',
-      postedAt: it.postedAt || null, fetchedAt: nowIso(), snippet: it.snippet || '', salaryText: it.salaryText || '', salaryFrom: it.salaryFrom || null, salaryTo: it.salaryTo || null,
+      postedAt: it.postedAt || null, fetchedAt: nowIso(), snippet: it.snippet || '', salaryText: it.salaryText || '', salaryFrom: it.salaryFrom || null, salaryTo: it.salaryTo || null, salaryCurrency: it.salaryCurrency || '', salaryPeriod: it.salaryPeriod || '', requirements: it.requirements || [], requirementsComplete: it.requirementsComplete === true,
       format: it.format || CV.detectFormat((it.title || '') + ' ' + (it.snippet || '')), city: it.city || '', skills: it.skills || [], score: 0, hit: [], filtered: null,
       status: null, statusAt: null, history: [], interviewDate: null, debrief: null, resumeId: null, letter: '', manual: false
     };
@@ -32,7 +32,7 @@
 
   function rescore(v) {
     const m = CV.matchVacancy(v, state.cv, state.profile.professionIds, state.conditions);
-    v.score = m.score; v.hit = m.hit; v.filtered = m.filtered; v.reasons = m.reasons;
+    v.score = m.score; v.hit = m.hit; v.filtered = m.filtered; v.reasons = m.reasons; v.eligibility = m.eligibility;
   }
 
   function prune() {
@@ -53,10 +53,12 @@
     if (!res || !res.ok) { toast('Не удалось выполнить поиск: ' + ((res && res.error) || 'нет ответа'), 'error'); return null; }
     let added = 0;
     const byId = new Map(state.vacancies.map((v) => [v.id, v]));
+    const identities = new Set(state.vacancies.flatMap(CV.vacancyIdentity));
     res.items.forEach((it) => {
       const v = toVacancy(it);
-      if (byId.has(v.id)) return; // одну и ту же ссылку не дублируем; одинаковые вакансии с разных площадок оставляем
-      state.vacancies.push(v); byId.set(v.id, v); added++;
+      const keys = CV.vacancyIdentity(v);
+      if (byId.has(v.id) || keys.some(k => identities.has(k))) return; // preserve application history; never merge by name alone
+      state.vacancies.push(v); byId.set(v.id, v); keys.forEach(k => identities.add(k)); added++;
     });
     Object.assign(statusOut, res.status);
     return { added, total: res.items.length };
@@ -177,8 +179,8 @@
     const a = A();
     if (!a.acknowledged) { toast('Включите согласие в «Настройки → Автоотклик»', 'warning'); return; }
     if (CV.cvIsEmpty(state.cv)) { toast('Сначала заполните системное резюме', 'warning'); return; }
-    const todo = state.search.batch.map(find).filter((v) => v && !v.status && isHH(v));
-    if (!todo.length) { toast('В подборке нет вакансий hh.ru без отметки. Добавьте их кнопкой в окне hh.ru', 'warning'); return; }
+    const todo = state.search.batch.map(find).filter(v => v && !v.status && isHH(v)).filter(v => {rescore(v); return CV.canAutoApply(v,state.cv,state.profile.professionIds,state.conditions);});
+    if (!todo.length) { toast('Нет вакансий hh.ru с подтверждёнными обязательными требованиями. Используйте помощник для ручного отклика.', 'warning'); return; }
     run.preparing = true; run.events = []; refresh();
     try {
       for (const v of todo) {
@@ -193,7 +195,7 @@
   function autoCard() {
     const a = A();
     if (a.mode !== 'auto') return el('div', { class: 'card card-pad row-between wrap gap-8' }, el('div', { class: 'small' }, el('b', {}, 'Отклики: полуавтомат. '), 'На карточке вакансии нажмите «Помощник отклика»: откроется окно с письмом, кнопкой «Заполнить форму» (язык сайта определяется сам) и строкой «Спросить ИИ». Автоматический режим (только hh.ru) включается в настройках.'), el('button', { class: 'btn btn-secondary', onclick: () => { state.ui.settingsTab = 'auto'; J.nav('settings'); } }, 'Включить автоотклик'));
-    const todo = state.search.batch.map(find).filter((v) => v && !v.status && isHH(v)).length;
+    const todo = state.search.batch.map(find).filter(v => v && !v.status && isHH(v) && CV.canAutoApply(v,state.cv,state.profile.professionIds,state.conditions)).length;
     const left = Math.max(0, a.dailyLimit - sentToday());
     const btn = run.running
       ? el('button', { class: 'btn btn-lg', style: 'background:#d92d20;color:#fff', onclick: () => window.jp.browser.autoStop() }, '■ Стоп')
@@ -213,10 +215,14 @@
     const link = el('a', { class: 'h4', href: '#', style: 'color:var(--brand-blue);text-decoration:none' }, v.title);
     link.onclick = (e) => { e.preventDefault(); UI.openUrl(v.applyUrl || v.url); };
     const meta = [v.company, v.source, v.city, UI.fmtLabel(v.format), v.salaryText, v.postedAt ? UI.ago(v.postedAt) : ''].filter(Boolean);
+    if (v.eligibility && v.eligibility.status !== 'eligible') meta.push(v.eligibility.status === 'blocked' ? 'Не проходит обязательное требование' : 'Требования нужно проверить');
     const why = el('div', { class: 'small col gap-4', style: 'display:none;padding:10px 12px;border-radius:8px;background:var(--surface-low)' },
       el('div', {}, el('b', {}, 'Как считается: '), 'совпадение должности с вашим направлением (55%) и навыков/ключевых слов из резюме с текстом вакансии (45%). Это оценка соответствия профиля, а не вероятность получить работу.'),
       ...(v.reasons || []).map((x) => el('div', {}, '• ' + x)));
-    const whyBtn = el('button', { class: 'btn btn-ghost btn-sm' }, 'Почему такой процент'); whyBtn.onclick = () => { why.style.display = why.style.display === 'none' ? '' : 'none'; };
+    const reviewed = v.eligibilityReviewed === CV.eligibilityReviewKey(v,state.cv,state.conditions);
+    const reviewBtn = !done && !v.filtered && v.eligibility && v.eligibility.status === 'unknown' ? el('button',{class:'btn btn-secondary btn-sm'},reviewed?'Требования проверены ✓':'Я проверил требования') : null;
+    if (reviewBtn) reviewBtn.onclick = () => { if (reviewed) {delete v.eligibilityReviewed;save();refresh();return;} modal({title:'Подтвердить требования?',body:el('div',{class:'small'},'Подтвердите, что сверили с оригиналом вакансии язык, опыт, право на работу, географию и условия. Это разрешает автоотклик только на эту вакансию.'),actions:[{label:'Подтверждаю',class:'btn-primary',onClick:()=>{v.eligibilityReviewed=CV.eligibilityReviewKey(v,state.cv,state.conditions);save();refresh();}},{label:'Отмена',class:'btn-secondary'}]}); };
+    const whyBtn = el('button', { class: 'btn btn-ghost btn-sm', 'aria-expanded': 'false' }, 'Почему такой процент'); whyBtn.onclick = () => { why.style.display = why.style.display === 'none' ? '' : 'none'; whyBtn.setAttribute('aria-expanded', String(why.style.display !== 'none')); };
     const b = (label, cls, fn) => { const x = el('button', { class: 'btn ' + cls + ' btn-sm' }, label); x.onclick = () => fn(x); return x; };
     const actions = el('div', { class: 'row gap-8 wrap' },
       b(icon('description', 'sm') + ' Идеальное резюме' + (v.resumeId ? ' ✓' : ''), 'btn-secondary', (x) => idealResume(v, x)),
@@ -232,7 +238,7 @@
         el('div', { html: J.ring(v.score, 'var(--' + sc + ')', 56) }),
         el('div', { class: 'col gap-4 grow' }, link, el('div', { class: 'small muted' }, meta.join(' · ')), v.snippet ? el('div', { class: 'small', style: 'display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden' }, v.snippet) : null,
           v.hit && v.hit.length ? el('div', { class: 'row wrap gap-4' }, ...v.hit.slice(0, 6).map((h) => el('span', { class: 'tag' }, h))) : null)),
-      actions, el('div', {}, whyBtn), why);
+      actions, el('div', {class:'row gap-8 wrap'}, whyBtn, reviewBtn), why);
   }
 
   // ---------- вручную ----------
@@ -246,7 +252,10 @@
       actions: [{ label: 'Добавить', class: 'btn-primary', onClick: () => {
         if (!title.value.trim()) { toast('Укажите название вакансии', 'warning'); return false; }
         const v = toVacancy({ title: title.value.trim(), company: company.value.trim(), url: url.value.trim() || ('manual:' + Date.now()), source: 'Добавлено вручную', snippet: text.value.trim().slice(0, 1500), postedAt: nowIso() });
-        v.manual = true; v.url = /^https?:/i.test(url.value) ? url.value.trim() : ''; rescore(v); v.shown = true;
+        v.manual = true; v.url = /^https?:/i.test(url.value) ? url.value.trim() : '';
+        const keys = CV.vacancyIdentity(v);
+        if (state.vacancies.some(x=> x.id===v.id || CV.vacancyIdentity(x).some(k=>keys.includes(k)))) {toast('Эта вакансия уже есть в базе','info');return false;}
+        rescore(v); v.shown = true;
         state.vacancies.unshift(v); state.search.batch.unshift(v.id); save(); refresh();
       } }, { label: 'Отмена', class: 'btn-secondary' }]
     });
@@ -256,7 +265,8 @@
   function addCaptured(it) {
     if (!it || !it.title) return;
     const v = toVacancy(Object.assign({}, it, { source: it.source || 'Из окна сайта' }));
-    const old = state.vacancies.find((x) => x.id === v.id);
+    const keys = CV.vacancyIdentity(v);
+    const old = state.vacancies.find((x) => x.id === v.id || CV.vacancyIdentity(x).some(k => keys.includes(k)));
     if (old) { toast('Эта вакансия уже есть в базе', 'info'); return; }
     v.manual = true; rescore(v); v.shown = true;
     state.vacancies.unshift(v); state.search.batch.unshift(v.id); save();
@@ -284,7 +294,7 @@
       el('div', { class: 'row gap-16 wrap', style: 'align-items:flex-end' }, UI.field('Сколько откликов в день', el('div', { class: 'row gap-8' }, num, chips)), startBtn),
       advice,
       el('div', { class: 'small muted' }, 'Ищу: ' + (queries.length ? queries.join(', ') : 'направление не задано') + '. Условия: ' + condText + '. ', el('a', { href: '#/profession', style: 'color:var(--brand-blue)' }, 'Изменить')),
-      el('div', { class: 'tiny muted' }, 'Первый поиск смотрит вакансии за неделю (сегодняшние в приоритете). Если подходящих меньше, чем вы просите, расширю до двух недель. Вакансии хранятся 14 дней. Одинаковые вакансии с разных площадок я не склеиваю.'));
+      el('div', { class: 'tiny muted' }, 'Первый поиск смотрит вакансии за неделю (сегодняшние в приоритете). Если подходящих меньше, чем вы просите, расширю до двух недель. Вакансии хранятся 14 дней. Дубли с одинаковой ссылкой на объявление объединяются; похожие названия сами по себе не считаются дублем.'));
   }
 
   function sourcesCard() {

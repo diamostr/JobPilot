@@ -403,8 +403,9 @@
       const row = el('div', { class: 'row gap-8 wrap' });
       row.appendChild(el('button', { class: 'btn btn-secondary', onclick: async () => {
         const data = JSON.parse(JSON.stringify(state)); delete data.ui;
-        if (data.settings && data.settings.ai) { data.settings.ai.apiKey = ''; delete data.settings.ai.keys; data.settings.ai.lastTest = null; }
-        if (data.settings && data.settings.sources) data.settings.sources.joobleKey = '';
+        if (data.settings && data.settings.ai) { data.settings.ai.apiKey = ''; delete data.settings.ai.keys; delete data.settings.ai.apiKeyEnc; delete data.settings.ai.keysEnc; data.settings.ai.lastTest = null; }
+        if (data.settings && data.settings.sources) { data.settings.sources.joobleKey = ''; delete data.settings.sources.joobleKeyEnc; }
+        if (data.settings && data.settings.update) { delete data.settings.update.token; delete data.settings.update.tokenEnc; }
         const r = await window.jp.exportFile({ kind: 'json', filename: 'jobpilot-backup.json', content: JSON.stringify(data, null, 2) });
         if (r && r.ok) toast('Экспорт сохранён (без API-ключа)', 'success');
       } }, icon('download', 'sm') + ' Экспорт JSON'));

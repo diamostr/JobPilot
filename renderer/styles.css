@@ -6,10 +6,10 @@
   --ai-accent-hover: #6339DB;
   --ai-surface: #F3F0FF;
   --on-ai-surface: #360096;
-  --success: #2F9E44;
+  --success: #237638;
   --success-container: #EBFBEE;
   --on-success-container: #1B6B2B;
-  --warning: #F08C00;
+  --warning: #925600;
   --warning-container: #FFF4E6;
   --on-warning-container: #8A4B00;
   --danger: #E03131;
@@ -24,7 +24,7 @@
   --surface-hover: #F1F3F5;
   --text: #1A1B23;
   --text-muted: #495057;
-  --text-faint: #868E96;
+  --text-faint: #626B74;
   --outline: #868E96;
   --outline-variant: #DEE2E6;
   --shadow: 0 1px 3px rgba(26, 27, 35, 0.04), 0 4px 12px rgba(26, 27, 35, 0.03);
@@ -369,3 +369,5 @@ svg.icon.filled { fill: currentColor; stroke: none; }
 .seg button.on { background: var(--brand-blue); color: #fff; }
 .learn-status.done { color: var(--success); }
 .content-inner > .btn { align-self: flex-start; }
+
+:focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }

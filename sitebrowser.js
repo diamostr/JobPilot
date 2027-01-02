@@ -236,7 +236,9 @@ async function handleSmart(wc, raw) {
     if (m.t === 'fill') {
       const fields = FF.sanitizeFields(m.fields);
       const r = await currentAi({ task: 'form.fill', input: { fields, lang, page } });
-      return reply(wc, m.id, { ok: true, answers: r.answers || [], ask: r.ask || [], warning: r._warning || '' });
+      const allowed = new Map(fields.filter(f => !f.value && !FF.isSensitive(f) && f.type !== 'file' && f.type !== 'select').map(f => [f.i, f]));
+      const answers = (r.answers || []).filter(a => a && a.src === 'rule' && allowed.has(a.i));
+      return reply(wc, m.id, { ok: true, answers, ask: r.ask || [], warning: r._warning || '' });
     }
     if (m.t === 'ask') {
       const f = FF.sanitizeFields(m.field ? [m.field] : [])[0] || null;

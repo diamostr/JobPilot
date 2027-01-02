@@ -255,6 +255,88 @@ function termSet(s) {
   return out;
 }
 
+// Only remove known marketing identifiers; keep identity and query parameters intact.
+function vacancyUrl(u) {
+  try {
+    const x = new URL(u);
+    if (!['https:', 'http:'].includes(x.protocol)) return '';
+    for (const k of Array.from(x.searchParams.keys())) {
+      if (/^utm_/i.test(k) || /^(fbclid|gclid|msclkid)$/i.test(k)) x.searchParams.delete(k);
+    }
+    x.searchParams.sort();
+    x.hash = '';
+    return x.href;
+  } catch (_) { return ''; }
+}
+function vacancyIdentity(v) {
+  // Exact own advert URL, or explicit job-specific provider URLs across aggregates.
+  const keys = new Set([vacancyUrl(v.url)].filter(Boolean));
+  [v.url, v.applyUrl].forEach(raw => {
+    const u = vacancyUrl(raw);
+    if (!u) return;
+    const x = new URL(u);
+    if (/^(?:jobs\.ashbyhq\.com|jobs\.lever\.co|(?:job-)?boards\.greenhouse\.io)$/.test(x.hostname) &&
+      /[0-9a-f]{8}-[0-9a-f-]{20,}|\/jobs\/\d+|\/\d{5,}$/.test(x.pathname)) keys.add(u);
+    if (/^(?:[a-z0-9-]+\.)?hh\.ru$/.test(x.hostname) && /^\/vacancy\/\d+/.test(x.pathname)) keys.add('hh:' + x.pathname.match(/\d+/)[0]);
+  });
+  return [...keys];
+}
+function currency(s) {
+  const t = String(s || '').toUpperCase();
+  if (/(?:\b(?:RUB|RUR)\b|₽|РУБ)/.test(t)) return 'RUB';
+  if (/(?:\bUSD\b|US\$|ДОЛЛАР США)/.test(t)) return 'USD';
+  if (/^[\s\d.,-]*\$[\s\d.,-]*$/.test(t)) return ''; // dollar symbol alone is ambiguous
+  if (/(?:\bEUR\b|€|ЕВРО)/.test(t)) return 'EUR';
+  return '';
+}
+function salaryPeriod(v) {
+  const t = String(v.salaryPeriod || v.salaryText || '').toLowerCase();
+  if (/month|месяц|мес\.?|^monthly$/.test(t)) return 'month';
+  if (/year|annual|год/.test(t)) return 'year';
+  if (/hour|час/.test(t)) return 'hour';
+  return '';
+}
+function eligibilityReviewKey(v, cv, c={}) {
+  return hashStr(JSON.stringify([v.title,v.company,v.url,v.applyUrl,v.snippet,v.requirements,v.salaryFrom,v.salaryTo,v.salaryCurrency,v.salaryPeriod,cv.languages,cv.experience,c]));
+}
+function canAutoApply(v, cv, ids, c) {
+  const m = matchVacancy(v, cv, ids, c);
+  return !m.filtered && (m.eligibility.status === 'eligible' || (m.eligibility.status === 'unknown' && v.eligibilityReviewed === eligibilityReviewKey(v, cv, c)));
+}
+function eligibility(v, cv, c = {}) {
+  const unknown = [], blocked = [];
+  // Explicit requirements are distinct from profile-match score. Prose is not assumed to prove eligibility.
+  const txt = String(v.snippet || '');
+  const req = Array.isArray(v.requirements) ? v.requirements.slice() : [];
+  if (/work authorization|authorized to work|authorised to work|right to work|work permit|visa sponsorship|разрешение на работу|гражданство/i.test(txt)) req.push({ type:'workAuthorization', label:'право на работу / виза' });
+  if (/time\s*zone|(?:\+|±)\s*\d+\s*h(?:ours?)?\s*(?:of\s*)?(?:CET|UTC|GMT)|часов[оы][йе] пояс/i.test(txt)) req.push({ type:'timezone', label:'часовой пояс' });
+  const lang = txt.match(/(?:english|английск[а-я]*)(?:\s*(?:level|уровень))?[:\s-]*(A[12]|B[12]|C[12]|advanced|fluent|upper.intermediate)/i)
+    || txt.match(/(advanced|fluent|upper.intermediate)\s+(?:english|английский)/i);
+  if (lang) req.push({type:'language',name:'English',level:lang[1],label:'английский ' + lang[1]});
+  const exp = txt.match(/(?:at least\s+|minimum(?: of)?\s+)?(\d+)\s*(?:\+|[-–]\d+)?\s*(?:years?|лет|года)\s*(?:of\s+)?(?:[A-Za-zА-Яа-яЁё-]+\s+){0,4}(?:experience|опыта)/i);
+  if (exp) req.push({type:'experience',years:Number(exp[1]),label:exp[0]});
+  const level = x => ({a1:1,a2:2,b1:3,b2:4,c1:5,c2:6,advanced:5,fluent:5,'upper-intermediate':4,'upper intermediate':4})[String(x||'').toLowerCase()] || null;
+  for (const r of req) {
+    if (!r || typeof r !== 'object') continue;
+    const label = r.label || r.type;
+    if (r.type === 'language') {
+      const expected = level(r.level);
+      const line = arr(cv.languages).find(x => r.name === 'English' ? /english|английск/i.test(x) : !!r.name && String(x).toLowerCase().includes(String(r.name).toLowerCase()));
+      const actual = line && (line.match(/\b(A[12]|B[12]|C[12]|advanced|fluent|upper.intermediate)\b/i)||[])[1];
+      if (expected && level(actual) && level(actual) < expected) blocked.push(label);
+      else if (!expected || !level(actual)) unknown.push(label);
+    } else if (r.type === 'experience' && r.scope === 'total' && Number.isFinite(r.years) && cv.experience.length && yearsTotal(cv) < r.years) blocked.push(label);
+    else unknown.push(label);
+  }
+  if (c.salaryMin && (v.salaryFrom || v.salaryTo)) {
+    const cur = currency(v.salaryCurrency || v.salaryText);
+    if (!cur || cur !== (currency(c.salaryCurrency) || 'RUB') || salaryPeriod(v) !== 'month') unknown.push('зарплата: валюта или период не сопоставимы');
+  }
+  // Most feeds omit hard requirements; an absence is not an employer confirmation.
+  if (!req.length || v.requirementsComplete !== true) unknown.push('обязательные требования работодателя не подтверждены');
+  return { status: blocked.length ? 'blocked' : unknown.length ? 'unknown' : 'eligible', blocked: [...new Set(blocked)], unknown: [...new Set(unknown)] };
+}
+
 function matchVacancy(v, cv, professionIds, conditions) {
   const text = (v.title + ' ' + (v.snippet || '') + ' ' + (v.skills || []).join(' ')).toLowerCase().replace(/ё/g, 'е');
   const tWords = new Set(words(text));
@@ -285,9 +367,11 @@ function matchVacancy(v, cv, professionIds, conditions) {
 
   // 3. условия
   const c = conditions || {};
-  const filtered = filterReason(v, c);
+  const eligibilityResult = eligibility(v, cv, c);
+  const filtered = filterReason(v, c) || (eligibilityResult.blocked.length ? 'обязательные требования: ' + eligibilityResult.blocked.join(', ') : null);
+  if (eligibilityResult.unknown.length) reasons.push('Требуется проверка: ' + eligibilityResult.unknown.join(', '));
   score = Math.max(0, Math.min(100, score));
-  return { score, hit, reasons, filtered };
+  return { score, hit, reasons, filtered, eligibility: eligibilityResult };
 }
 
 // Условия вакансий (удалёнка, город, релокация, зарплата). Возвращает причину отказа или null.
@@ -297,7 +381,7 @@ function filterReason(v, c) {
   if (fmts.length && v.format && !fmts.includes(v.format)) return 'формат «' + ({ remote: 'удалённо', hybrid: 'гибрид', office: 'офис' }[v.format]) + '» не подходит';
   const cities = arr(c.cities).map((x) => x.toLowerCase());
   if (cities.length && v.format !== 'remote' && v.city && !cities.some((x) => v.city.toLowerCase().includes(x) || x.includes(v.city.toLowerCase())) && !c.relocation) return 'город «' + v.city + '» не в вашем списке';
-  if (c.salaryMin && v.salaryTo && v.salaryTo < c.salaryMin) return 'зарплата ниже ожиданий';
+  if (c.salaryMin && v.salaryTo && currency(v.salaryCurrency || v.salaryText) === (currency(c.salaryCurrency) || 'RUB') && salaryPeriod(v) === 'month' && Number(v.salaryTo) < Number(c.salaryMin)) return 'зарплата ниже ожиданий';
   if (c.salaryMin && !v.salaryFrom && !v.salaryTo && c.skipNoSalary) return 'зарплата не указана';
   return null;
 }
@@ -313,7 +397,7 @@ function dailyAdvice(n) {
 
 function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 
-const api = { uid, emptyCv, normalizeCv, cvIsEmpty, allSkills, completeness, yearsTotal, yearsForProfession, parseResumeText, detectFormat, searchQueries, matchVacancy, filterReason, dailyAdvice, hashStr, words };
+const api = { uid, emptyCv, normalizeCv, cvIsEmpty, allSkills, completeness, yearsTotal, yearsForProfession, parseResumeText, detectFormat, searchQueries, matchVacancy, filterReason, dailyAdvice, hashStr, words, vacancyUrl, vacancyIdentity, currency, salaryPeriod, eligibility, eligibilityReviewKey, canAutoApply };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else root.JPCV = api;
 })(typeof window !== 'undefined' ? window : globalThis);
